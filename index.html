@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>机器人感知 App</title>
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #f8fafc; padding: 16px; }
+    .card { background: #1e293b; border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+    label { display: block; font-size: 13px; color: #cbd5e1; margin-top: 8px; }
+    input, select, button { width: 100%; margin-top: 6px; padding: 10px; border-radius: 10px; border: 0; font-size: 15px; }
+    button { background: #38bdf8; color: #0f172a; font-weight: 700; cursor: pointer; }
+    img { width: 100%; border-radius: 12px; margin-top: 10px; }
+    .meta { font-size: 14px; color: #a7f3d0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="margin:0 0 6px;">日常机器人感知 App</h2>
+    <div style="font-size:12px;color:#94a3b8;">支持拍照/选图、调阈值与后端推理联动</div>
+    <label>后端地址（填电脑局域网 IP 或公网地址）</label>
+    <input id="apiBase" value="http://10.145.10.159:8000" />
+    <label>模型权重</label>
+    <select id="weights">
+      <option value="yolov8n.pt">yolov8n.pt</option>
+      <option value="yolo11n.pt">yolo11n.pt</option>
+    </select>
+    <label>置信度阈值：<span id="confVal">0.35</span></label>
+    <input id="conf" type="range" min="0.1" max="0.9" step="0.05" value="0.35" oninput="confVal.innerText=this.value" />
+    <label>拍照或选择图片</label>
+    <input id="photo" type="file" accept="image/*" capture="environment" />
+    <button onclick="runDetect()">开始感知识别</button>
+  </div>
+  <div class="card" id="resultCard" style="display:none;">
+    <div class="meta" id="summary"></div>
+    <img id="preview" alt="检测结果" />
+    <pre id="list" style="font-size:13px;white-space:pre-wrap;"></pre>
+  </div>
+  <script>
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+    async function runDetect() {
+      const file = document.getElementById("photo").files[0];
+      if (!file) return alert("请先拍照或选择图片");
+      const base = document.getElementById("apiBase").value.replace(/\/+$/, "");
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("weights", document.getElementById("weights").value);
+      fd.append("conf", document.getElementById("conf").value);
+      const btn = document.querySelector("button");
+      btn.innerText = "识别中...";
+      try {
+        const res = await fetch(`${base}/api/detect`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!data.ok) return alert(data.error || "识别失败");
+        document.getElementById("resultCard").style.display = "block";
+        document.getElementById("summary").innerText = `检出 ${data.count} 个目标 · 耗时 ${data.elapsed_ms} ms`;
+        document.getElementById("preview").src = "data:image/jpeg;base64," + data.image_base64;
+        document.getElementById("list").innerText = data.detections.length
+          ? data.detections.map((d, i) => `${i + 1}. ${d.label} (${d.conf})`).join("\n")
+          : "当前阈值下未检测到目标（可作为漏检样本记录）";
+      } catch (e) {
+        alert("请求失败，请检查后端地址和网络：" + e.message);
+      } finally {
+        btn.innerText = "开始感知识别";
+      }
+    }
+  </script>
+</body>
+</html>
